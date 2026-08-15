@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PIXEL — pipeline de imagem serverless</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F5F4F0;
+    --ink:#111111;
+    --line:#111111;
+    --dim:#6B6B6B;
+    --panel:#FFFFFF;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:'Bricolage Grotesque', sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:5vh 20px 40px;
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(0,0,0,0.06) 1px, transparent 0);
+    background-size:22px 22px;
+  }
+  .topline{
+    width:100%;
+    max-width:620px;
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    border-bottom:2px solid var(--line);
+    padding-bottom:14px;
+    margin-bottom:52px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+  }
+  .topline span:last-child{color:var(--dim);}
+  h1{
+    font-size:clamp(2.4rem, 7vw, 3.6rem);
+    font-weight:800;
+    text-align:center;
+    line-height:0.98;
+    letter-spacing:-0.02em;
+    margin-bottom:18px;
+    max-width:640px;
+  }
+  h1 em{
+    font-style:normal;
+    text-decoration:underline;
+    text-decoration-thickness:3px;
+    text-underline-offset:6px;
+  }
+  p.sub{
+    color:var(--dim);
+    font-size:1rem;
+    text-align:center;
+    max-width:420px;
+    margin-bottom:44px;
+    line-height:1.5;
+  }
+  .card{
+    width:100%;
+    max-width:600px;
+    background:var(--panel);
+    border:2px solid var(--line);
+    box-shadow:8px 8px 0 var(--line);
+    padding:32px;
+  }
+  .dropzone{
+    border:2px dashed var(--line);
+    padding:40px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:background .12s ease;
+  }
+  .dropzone:hover, .dropzone.drag{
+    background:var(--bg);
+  }
+  .dropzone p{color:var(--dim); font-size:14px; font-family:'JetBrains Mono', monospace;}
+  .dropzone p b{color:var(--ink); text-decoration:underline;}
+  input[type="file"]{display:none;}
+  .status{
+    margin-top:18px;
+    display:none;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color:var(--ink);
+    text-align:center;
+    letter-spacing:0.03em;
+  }
+  .status.show{display:block;}
+  .spinner{
+    display:inline-block;
+    width:10px; height:10px;
+    border:2px solid var(--line);
+    border-top-color:transparent;
+    border-radius:50%;
+    animation:spin .6s linear infinite;
+    margin-right:8px;
+    vertical-align:middle;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .compare{
+    margin-top:24px;
+    display:none;
+    grid-template-columns:1fr 1fr;
+    gap:0;
+    border:2px solid var(--line);
+  }
+  .compare.show{display:grid;}
+  .compare-block{
+    padding:14px;
+    text-align:center;
+  }
+  .compare-block:first-child{border-right:2px solid var(--line);}
+  .compare-block img{
+    width:100%;
+    display:block;
+    margin-bottom:10px;
+    filter:grayscale(100%) contrast(1.05);
+    border:1px solid var(--line);
+  }
+  .compare-block span{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    color:var(--dim);
+    text-transform:uppercase;
+    letter-spacing:0.1em;
+  }
+  .error{
+    margin-top:16px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    display:none;
+    text-align:center;
+    border:1px dashed var(--line);
+    padding:10px;
+  }
+  .error.show{display:block;}
+  footer{
+    margin-top:56px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--dim);
+    text-align:center;
+    letter-spacing:0.03em;
+  }
+  footer a{color:var(--ink);}
+</style>
+</head>
+<body>
+
+  <div class="topline">
+    <span>PIXEL / 02</span>
+    <span>S3 → LAMBDA → S3</span>
+  </div>
+
+  <h1>Sobe a foto.<br>O resto é <em>automático</em>.</h1>
+  <p class="sub">A imagem vai pro S3, dispara uma função sozinha, e o resultado processado aparece aqui do lado — sem nenhum servidor ligado o tempo todo.</p>
+
+  <div class="card">
+    <div class="dropzone" id="dropzone">
+      <p>Clica aqui ou arrasta uma imagem<br><b>PNG · JPG · até 4MB</b></p>
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <div class="status" id="status"></div>
+    <div class="error" id="error"></div>
+
+    <div class="compare" id="compare">
+      <div class="compare-block">
+        <img id="originalImg" src="">
+        <span>[ 01 ] original</span>
+      </div>
+      <div class="compare-block">
+        <img id="processedImg" src="">
+        <span>[ 02 ] processada</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    build: S3 · Lambda (evento) · Node.js — por <a href="#" target="_blank">João Vitor</a>
+  </footer>
+
+<script>
+  // >>> TROQUE PELA SUA INVOKE URL DO API GATEWAY <<<
+  const API_BASE = "https://w5h14bgmkl.execute-api.us-east-2.amazonaws.com";
+
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const status = document.getElementById('status');
+  const errorBox = document.getElementById('error');
+  const compare = document.getElementById('compare');
+  const originalImg = document.getElementById('originalImg');
+  const processedImg = document.getElementById('processedImg');
+
+  dropzone.addEventListener('click', () => fileInput.click());
+
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('drag');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('drag');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleFile(file) {
+    errorBox.classList.remove('show');
+    compare.classList.remove('show');
+    status.classList.add('show');
+    status.innerHTML = '<span class="spinner"></span>enviando imagem...';
+
+    originalImg.src = URL.createObjectURL(file);
+
+    try {
+      const base64 = await fileToBase64(file);
+      const filename = `${Date.now()}-${file.name}`;
+
+      const uploadRes = await fetch(`${API_BASE}/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename, filetype: file.type, data: base64 })
+      });
+
+      if (!uploadRes.ok) throw new Error('Falha no upload');
+      const { key } = await uploadRes.json();
+
+      status.innerHTML = '<span class="spinner"></span>processando (Lambda em ação)...';
+      await pollResult(key);
+
+    } catch (err) {
+      errorBox.textContent = '// erro: confere se a API tá no ar.';
+      errorBox.classList.add('show');
+      status.classList.remove('show');
+    }
+  }
+
+  async function pollResult(key, attempt = 0) {
+    if (attempt > 15) {
+      errorBox.textContent = '// demorou demais pra processar. tenta de novo.';
+      errorBox.classList.add('show');
+      status.classList.remove('show');
+      return;
+    }
+
+    const res = await fetch(`${API_BASE}/result/${encodeURIComponent(key)}`);
+    const data = await res.json();
+
+    if (data.ready) {
+      processedImg.src = `data:${data.contentType};base64,${data.data}`;
+      compare.classList.add('show');
+      status.classList.remove('show');
+    } else {
+      setTimeout(() => pollResult(key, attempt + 1), 2000);
+    }
+  }
+</script>
+
+</body>
+</html>
